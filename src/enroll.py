@@ -290,6 +290,27 @@ def main():
                 msg=status_msg,
             )
 
+            # Auto-save once requirement met
+            total = len(base_samples) + len(new_samples)
+            if total >= cfg.samples_needed and len(new_samples) > 0:
+                # Automate the 's' key logic
+                all_samples = base_samples + new_samples
+                template = mean_embedding(all_samples)
+                db[name] = template
+                meta = {
+                    "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "embedding_dim": int(template.size),
+                    "names": sorted(db.keys()),
+                    "samples_existing_used": int(len(base_samples)),
+                    "samples_new_used": int(len(new_samples)),
+                    "samples_total_used": int(len(all_samples)),
+                    "note": "AUTOSAVED: Embeddings are L2-normalized vectors.",
+                }
+                save_db(cfg, db, meta)
+                status_msg = f"AUTOSAVED '{name}' (Target {cfg.samples_needed} met)"
+                base_samples = all_samples.copy()
+                new_samples.clear()
+
             cv2.imshow(cfg.window_main, vis)
 
             key = cv2.waitKey(1) & 0xFF
@@ -333,17 +354,24 @@ def main():
                     "samples_existing_used": int(len(base_samples)),
                     "samples_new_used": int(len(new_samples)),
                     "samples_total_used": int(len(all_samples)),
-                    "note": "Embeddings are L2-normalized vectors. Matching uses cosine similarity.",
+                    "note": "MANUAL SAVE: Embeddings are L2-normalized vectors.",
                 }
 
                 save_db(cfg, db, meta)
-                status_msg = f"Saved '{name}' to DB. Total identities: {len(db)}"
+                status_msg = f"Saved '{name}' to DB. identities: {len(db)}"
                 print(status_msg)
 
                 base_samples = load_existing_samples_from_crops(cfg, emb, person_dir)
                 new_samples.clear()
+                status_msg = f"Saved '{name}' to DB. identities: {len(db)}"
 
     finally:
+        # Check for unsaved samples on exit
+        if new_samples and db is not None:
+             print(f"\n[WARNING] You have {len(new_samples)} unsaved samples for '{name}'.")
+             print("To save them to the database, you MUST press 's' before quitting.")
+             # We can't easily wait for key here without a window, so we just inform.
+        
         cap.release()
         cv2.destroyAllWindows()
 
